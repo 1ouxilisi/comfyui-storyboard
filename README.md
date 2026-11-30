@@ -81,3 +81,10 @@ Python 3.10+, any recent ComfyUI. Nothing is imported outside the standard libra
 ## License
 
 Free to install and use. Keep the copyright notice when redistributing. The paid workflow pack (see Releases) is a separate, optional product.
+
+---
+
+## Related
+
+- [Storyboard Workbench](https://1ouxilisi.github.io/storyboard-toolkit/lite.html) 鈥?the same rule engine as a single offline HTML file (web version)
+- [Author profile](https://github.com/1ouxilisi)
