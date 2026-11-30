@@ -162,6 +162,15 @@ def decide(shoots):
         else:
             cam = "固定"
         desc = QUOTE_RE.sub("", txt).strip()
+        # 纯对白镜头（去掉引号后几乎没有画面）：并回上一镜，台词挂上去，
+        # 避免出现「她说：」这种没有画面的空镜头
+        if lines and len(_clean(desc)) < 6 and rows:
+            prev_row = rows[-1]
+            prev_row["line"] = " / ".join(
+                [x for x in (prev_row["line"], " / ".join(lines)) if x])
+            prev_row["dur"] = min(8, prev_row["dur"] + 1)
+            prev_row["src"] = (prev_row["src"] + " " + txt.strip()).strip()
+            continue
         if not desc:
             desc = "对白：" + " ".join(lines) if lines else txt.strip()
         dur = max(2, min(8, round(len(_clean(desc)) / 5) + (1 if has_line else 0)))
