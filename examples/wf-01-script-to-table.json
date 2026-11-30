@@ -1,0 +1,136 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 2,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "StoryboardSplitter",
+      "pos": [
+        80,
+        120
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "prompts",
+          "type": "STRING",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "table_json",
+          "type": "STRING",
+          "links": [
+            1
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "shot_count",
+          "type": "INT",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "total_seconds",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StoryboardSplitter",
+        "cnr_id": "comfyui-storyboard"
+      },
+      "widgets_values": [
+        "【第一场 夜 城市天桥】\n雨下得很密，霓虹在水面上被打碎。\n林晚站在天桥边缘，伞骨已经断了一根，她把伞收起来，任雨水打在脸上。\n她说：「三年前你也是这么走的。」\n陈默没有回头，手里攥着那张被雨浸软的车票。\n他低声说：「别等了。」\n林晚笑了，笑得很难看，眼泪混着雨水往下掉。\n远处有列车驶过的轰鸣，灯光扫过两个人的侧脸。\n\n【第二场 日 出租屋】\n清晨，窗帘漏进来一条白光。\n林晚在收拾行李，动作很慢，像在等谁拦她。\n桌上放着一碗没动的粥，已经凉了。\n手机响，她看了一眼，没有接。\n",
+        "都市逆袭·真人短剧",
+        32,
+        3,
+        400
+      ]
+    },
+    {
+      "id": 2,
+      "type": "StoryboardToCSV",
+      "pos": [
+        540,
+        120
+      ],
+      "size": [
+        360,
+        140
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "table_json",
+          "type": "STRING",
+          "link": 1
+        },
+        {
+          "name": "prompts",
+          "type": "STRING",
+          "link": 2,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved_path",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StoryboardToCSV",
+        "cnr_id": "comfyui-storyboard"
+      },
+      "widgets_values": [
+        "分镜表"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      2,
+      0,
+      "STRING"
+    ],
+    [
+      2,
+      1,
+      0,
+      2,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1.0,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}
