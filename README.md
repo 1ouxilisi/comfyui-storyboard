@@ -1,58 +1,83 @@
 # comfyui-storyboard
 
-把一段剧本切成镜头，直接输出**批量提示词**给 ComfyUI 的采样/生成节点用，同时能把分镜表落成 CSV。
+Turn a novel or a screenplay into a shot list, then feed every shot into your sampler as a batch of prompts. Also writes the whole shot list to a CSV you can open in Excel.
 
-纯 Python 标准库实现，无第三方依赖，不需要联网。
+Pure Python standard library. No torch import, no pip dependencies, no network.
 
-## 安装
+![pipeline](docs/pipeline.png)
+
+## Why this exists
+
+If you generate AI short drama, the slow part is not the model — it is writing 30 prompts by hand for one scene, and keeping the shot numbering straight when you regenerate shot 14.
+
+This splits the text into scenes and shots with fixed rules, so the same script always produces the same shot list. Reproducible, batchable, and reviewable before you spend GPU time.
+
+## Install
+
+**ComfyUI Manager** — search `storyboard` in *Install Custom Nodes*.
+
+**Manual**
 
 ```bash
 cd ComfyUI/custom_nodes
 git clone https://github.com/1ouxilisi/comfyui-storyboard.git
 ```
 
-或者直接把 `comfyui-storyboard` 文件夹拷进 `custom_nodes/`。
+Restart ComfyUI. Two nodes appear under the `storyboard` category.
 
-重启 ComfyUI，在节点列表搜「分镜」即可看到两个节点，分类在 `storyboard` 下。
+## Nodes
 
-## 节点一：剧本转分镜（提示词批量）
+### StoryboardSplitter — script to shot list
 
-输入：
+| Input | Type | Notes |
+| --- | --- | --- |
+| `script` | string (multiline) | novel text or screenplay |
+| `style` | 都市逆袭 / 古风仙侠 / 悬疑惊悚 / 国漫漫剧 | sets the prompt prefix and lighting words |
+| `min_chars_per_shot` | int, default 32 | smaller = more, shorter shots |
+| `paragraphs_per_scene` | int, default 4 | only used when the script has no scene headings |
+| `max_shots` | int, default 400 | hard cap, keeps long text from hanging |
 
-| 参数 | 说明 |
-| --- | --- |
-| `script` | 剧本/小说正文，多行文本 |
-| `风格` | 都市逆袭 / 古风仙侠 / 悬疑惊悚 / 国漫漫剧 |
-| `镜头密度_每镜最少字数` | 越小切得越碎，默认 32 |
-| `每场段落数` | 没有场次标题时，按此自动分场 |
-| `每镜最多生成条数` | 上限 400，防止长文本卡住 |
+| Output | Type | Notes |
+| --- | --- | --- |
+| `prompts` | STRING list | one entry per shot; wire to `CLIPTextEncode` and ComfyUI iterates the list |
+| `table_json` | STRING | full shot table, feed to `StoryboardToCSV` |
+| `shot_count` | INT | number of shots |
+| `total_seconds` | INT | estimated runtime from text length |
 
-输出：
+### StoryboardToCSV — shot list to file
 
-| 输出 | 说明 |
-| --- | --- |
-| `prompts` | 字符串**列表**，一镜一条，接 CLIP 文本编码会被逐条迭代 |
-| `table_json` | 完整分镜表 JSON，接「分镜表存 CSV」 |
-| `shot_count` | 镜头数 |
-| `total_seconds` | 按文字节奏估算的总时长 |
+Feed `table_json` in, set a filename prefix, and the CSV lands in `ComfyUI/output/`. UTF-8 with BOM, so Excel opens it without mojibake.
 
-`prompts` 是列表输出：把它接到 `CLIPTextEncode` 之类的节点，ComfyUI 会自动按条数跑批。
+## Wiring
 
-## 节点二：分镜表存 CSV
+```
+script ─► StoryboardSplitter ─┬─ prompts  ─► CLIPTextEncode ─► KSampler (batch)
+                              └─ table_json ─► StoryboardToCSV ─► output/shots.csv
+```
 
-把 `table_json` 接进来，填个文件名前缀，CSV 会写到 `ComfyUI/output/` 下，UTF-8 BOM 编码，Excel 直接打开不乱码。
+`prompts` is a list: point it at a text encode node and ComfyUI runs once per shot. Pair it with `SaveImage` using a batch index so files come out as `shot_0001`, `shot_0002`, ...
 
-## 切片规则（不是随机填）
+## How it splits (it is not random)
 
-- 对白 → 近景，情绪词 → 特写，动作词 → 中景，场景首镜 → 远景或全景，收尾 → 拉远
-- 同一景别不会连续出现三次
-- 引号未闭合的句子会并回上一句，避免切出半句话
-- 有「第X场 / 日内 客厅」这类标题时按标题分场，没有才按段落数自动分
+- dialogue → close-up, emotion words → extreme close-up, action words → medium shot, first shot of a scene → wide or full, last shot → pull back
+- the same shot size never appears three times in a row
+- an unclosed quote is merged back into the previous sentence, so you never get a shot that is a lone closing quote
+- scene headings like `第3场 / 日内 客厅` drive the scene split; without them, paragraphs per scene decides
 
-## 相关
+The rules live in `nodes.py` and are the same ones used by the offline web app, so a shot list produced in the browser matches one produced inside ComfyUI.
 
-离线网页版（无需 ComfyUI，双击即用）：https://github.com/1ouxilisi/storyboard-toolkit
+## Compatibility
 
-## 许可
+Python 3.10+, any recent ComfyUI. Nothing is imported outside the standard library.
 
-本节点包随完整版授权使用；单独分发请保留版权说明。
+## 中文说明
+
+把剧本或小说贴进 `StoryboardSplitter`，输出两种东西：一镜一条的提示词列表（接文本编码节点自动按条跑批），和一份完整分镜表（接 `StoryboardToCSV` 落成 CSV，Excel 直接打开）。
+
+纯标准库实现，不依赖 torch、不装额外包、不联网。切分规则是固定的，同一段文字每次得到同样的分镜，方便对照和返工。
+
+离线网页版（双击即用，不用 ComfyUI）：https://github.com/1ouxilisi/storyboard-toolkit
+
+## License
+
+Free to install and use. Keep the copyright notice when redistributing. The paid workflow pack (see Releases) is a separate, optional product.
