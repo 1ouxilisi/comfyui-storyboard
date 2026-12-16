@@ -1,5 +1,7 @@
 # comfyui-storyboard
 
+[![tests](https://github.com/1ouxilisi/comfyui-storyboard/actions/workflows/tests.yml/badge.svg)](https://github.com/1ouxilisi/comfyui-storyboard/actions/workflows/tests.yml)
+
 Turn a novel or a screenplay into a shot list, then feed every shot into your sampler as a batch of prompts. Also writes the whole shot list to a CSV you can open in Excel.
 
 Pure Python standard library. No torch import, no pip dependencies, no network.
