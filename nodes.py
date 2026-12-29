@@ -1,7 +1,7 @@
-"""ComfyUI 自定义节点：剧本 → 分镜表 → 批量提示词。
+"""ComfyUI custom nodes: screenplay -> shot list -> CSV.
 
-装到 ComfyUI/custom_nodes/comfyui-storyboard/ 后重启即可在节点列表搜到
-「剧本转分镜」和「分镜表存 CSV」。
+Install into ComfyUI/custom_nodes/comfyui-storyboard/ and restart. The nodes
+show up as "Storyboard Splitter (Script to Shots)" and "Storyboard Table to CSV".
 """
 
 import csv
@@ -19,25 +19,25 @@ except Exception:  # 在 ComfyUI 之外单独跑单元测试时兜底
 # ---------------------------------------------------------------- 风格模板
 
 STYLES = {
-    "都市逆袭·真人短剧": {
+    "Urban Revenge · Live-Action": {
         "prefix": "电影感写实人物，都市环境，冷暖对比光线",
         "light": "高对比侧逆光，浅景深",
         "extra": "35mm 电影镜头，皮肤质感真实，颗粒感轻微",
         "neg": "畸形手指，多余肢体，文字水印，脸部模糊，塑料感",
     },
-    "古风仙侠·真人": {
+    "Xianxia Fantasy · Live-Action": {
         "prefix": "古风写实，汉服质感，云雾山景与古建筑",
         "light": "柔和晨雾逆光，空气透视",
         "extra": "宋代美学配色，丝绸与木质细节，仙气薄雾",
         "neg": "现代服饰，塑料质感，文字水印，脸部崩坏",
     },
-    "悬疑惊悚·真人": {
+    "Suspense Thriller · Live-Action": {
         "prefix": "冷灰低饱和，硬对称构图，空旷空间压迫感",
         "light": "单点顶光，强阴影，局部过曝",
         "extra": "cinematic 冷调，微颗粒，浅景深压缩空间",
         "neg": "暖色调，笑容，明亮均匀光，文字水印",
     },
-    "国漫漫剧·二次元": {
+    "Anime · Cel-Shaded": {
         "prefix": "国漫赛璐璐风格，粗描边，高饱和配色",
         "light": "平涂阴影配高光点缀",
         "extra": "干净的动漫线条，鲜明角色设计，背景层次分明",
@@ -210,6 +210,50 @@ def parse_script(text, per_scene, min_chars, style_name):
     return rows
 
 
+# ---------------------------------------------------------------- 文件输出安全
+
+_WIN_RESERVED_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+}
+
+
+def safe_prefix(prefix):
+    """Reduce a free-text prefix to one plain file stem.
+
+    Directory parts, drive letters and UNC shares are dropped (only the last
+    path component is kept), characters that Windows rejects in file names
+    are removed, and reserved device names fall back to ``storyboard``.
+    """
+    stem = (prefix or "").strip().replace("\\", "/").rsplit("/", 1)[-1]
+    if ":" in stem:  # e.g. "C:name" after a drive-relative input
+        stem = stem.split(":")[-1]
+    stem = re.sub(r'[\x00-\x1f<>:"|?*]', "", stem).strip(" .")
+    if not stem or stem.split(".")[0].upper() in _WIN_RESERVED_NAMES:
+        return "storyboard"
+    return stem
+
+
+def csv_output_path(out_dir, prefix):
+    """Build the CSV path inside ``out_dir`` and make sure it stays there."""
+    root = os.path.realpath(out_dir)
+    name = "%s-%s.csv" % (safe_prefix(prefix), time.strftime("%Y%m%d-%H%M%S"))
+    path = os.path.realpath(os.path.join(root, name))
+    try:
+        inside = os.path.commonpath([root, path]) == root
+    except ValueError:  # different drives on Windows
+        inside = False
+    if not inside:
+        raise ValueError("refusing to write outside the output folder: %r" % path)
+    base, ext = os.path.splitext(path)
+    i = 1
+    while os.path.exists(path):
+        path = "%s-%d%s" % (base, i, ext)
+        i += 1
+    return path
+
+
 # ---------------------------------------------------------------- 节点
 
 class StoryboardSplitter:
@@ -220,10 +264,10 @@ class StoryboardSplitter:
         return {
             "required": {
                 "script": ("STRING", {"multiline": True, "default": "", "dynamicPrompts": False}),
-                "风格": (STYLE_NAMES, {"default": STYLE_NAMES[0]}),
-                "镜头密度_每镜最少字数": ("INT", {"default": 32, "min": 12, "max": 80, "step": 4}),
-                "每场段落数": ("INT", {"default": 3, "min": 1, "max": 8, "step": 1}),
-                "每镜最多生成条数": ("INT", {"default": 400, "min": 1, "max": 400, "step": 1}),
+                "style": (STYLE_NAMES, {"default": STYLE_NAMES[0]}),
+                "min_chars_per_shot": ("INT", {"default": 32, "min": 12, "max": 80, "step": 4}),
+                "paragraphs_per_scene": ("INT", {"default": 3, "min": 1, "max": 8, "step": 1}),
+                "max_shots": ("INT", {"default": 400, "min": 1, "max": 400, "step": 1}),
             }
         }
 
@@ -232,9 +276,9 @@ class StoryboardSplitter:
     FUNCTION = "run"
     CATEGORY = "storyboard"
 
-    def run(self, script, 风格, 镜头密度_每镜最少字数, 每场段落数, 每镜最多生成条数):
-        rows = parse_script(script or "", 每场段落数, 镜头密度_每镜最少字数, 风格)
-        rows = rows[:max(1, 每镜最多生成条数)]
+    def run(self, script, style, min_chars_per_shot, paragraphs_per_scene, max_shots):
+        rows = parse_script(script or "", paragraphs_per_scene, min_chars_per_shot, style)
+        rows = rows[:max(1, max_shots)]
         prompts = [r["prompt"] for r in rows] or [""]
         total = float(sum(r["dur"] for r in rows))
         table = json.dumps(rows, ensure_ascii=False, indent=1)
@@ -249,7 +293,7 @@ class StoryboardToCSV:
         return {
             "required": {
                 "table_json": ("STRING", {"forceInput": True}),
-                "文件名前缀": ("STRING", {"default": "分镜表"}),
+                "filename_prefix": ("STRING", {"default": "storyboard"}),
             },
             "optional": {
                 "prompts": ("STRING", {"forceInput": True}),
@@ -261,7 +305,7 @@ class StoryboardToCSV:
     FUNCTION = "run"
     CATEGORY = "storyboard"
 
-    def run(self, table_json, 文件名前缀, prompts=None):
+    def run(self, table_json, filename_prefix, prompts=None):
         try:
             rows = json.loads(table_json or "[]")
         except Exception:
@@ -271,8 +315,7 @@ class StoryboardToCSV:
         else:
             out_dir = os.path.abspath(".")
         os.makedirs(out_dir, exist_ok=True)
-        name = "%s-%s.csv" % (文件名前缀 or "分镜表", time.strftime("%Y%m%d-%H%M%S"))
-        path = os.path.join(out_dir, name)
+        path = csv_output_path(out_dir, filename_prefix)
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
             w.writerow(["序号", "场次", "景别", "运镜", "时长(秒)", "画面描述", "镜头提示词", "台词", "负面提示词"])
@@ -288,6 +331,6 @@ NODE_CLASS_MAPPINGS = {
     "StoryboardToCSV": StoryboardToCSV,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "StoryboardSplitter": "剧本转分镜（提示词批量）",
-    "StoryboardToCSV": "分镜表存 CSV",
+    "StoryboardSplitter": "Storyboard Splitter (Script to Shots)",
+    "StoryboardToCSV": "Storyboard Table to CSV",
 }

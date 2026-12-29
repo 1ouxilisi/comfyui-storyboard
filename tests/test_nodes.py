@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import re
 
 import nodes
 
@@ -10,6 +12,18 @@ def test_node_mappings_expose_both_nodes():
     assert nodes.NODE_CLASS_MAPPINGS["StoryboardSplitter"] is nodes.StoryboardSplitter
     assert nodes.NODE_CLASS_MAPPINGS["StoryboardToCSV"] is nodes.StoryboardToCSV
     assert set(nodes.NODE_DISPLAY_NAME_MAPPINGS) == {"StoryboardSplitter", "StoryboardToCSV"}
+
+
+def test_ui_labels_are_english():
+    cjk = re.compile(r"[\u4e00-\u9fff]")
+    splitter_inputs = nodes.StoryboardSplitter.INPUT_TYPES()["required"]
+    csv_inputs = nodes.StoryboardToCSV.INPUT_TYPES()["required"]
+    for name in list(splitter_inputs) + list(csv_inputs):
+        assert not cjk.search(name), name
+    for option in nodes.STYLE_NAMES:
+        assert not cjk.search(option), option
+    for label in nodes.NODE_DISPLAY_NAME_MAPPINGS.values():
+        assert not cjk.search(label), label
 
 
 def test_split_paragraphs_drops_blank_lines():
@@ -49,8 +63,8 @@ def test_decide_never_repeats_same_size_three_times():
 
 def test_parse_script_is_deterministic_and_complete():
     script = "第1场 日内 客厅\n林夏冲进客厅，雨水顺着外套滴落。\n她抬头说：「你回来了。」\n顾川站在门口，沉默地看着她，攥紧了手里的钥匙。"
-    rows_a = nodes.parse_script(script, per_scene=3, min_chars=20, style_name="都市逆袭·真人短剧")
-    rows_b = nodes.parse_script(script, per_scene=3, min_chars=20, style_name="都市逆袭·真人短剧")
+    rows_a = nodes.parse_script(script, per_scene=3, min_chars=20, style_name=nodes.STYLE_NAMES[0])
+    rows_b = nodes.parse_script(script, per_scene=3, min_chars=20, style_name=nodes.STYLE_NAMES[0])
     assert rows_a == rows_b
     assert rows_a
     required = {"scene", "size", "cam", "dur", "desc", "line", "src", "prompt", "neg"}
@@ -64,17 +78,17 @@ def test_splitter_node_respects_max_shots_and_handles_empty_script():
     node = nodes.StoryboardSplitter()
     prompts, table_json, count, total = node.run(
         script="第1场 街头\n" + "人群奔跑，雨越下越大，车灯扫过湿漉漉的路面。" * 12,
-        风格="悬疑惊悚·真人",
-        镜头密度_每镜最少字数=16,
-        每场段落数=2,
-        每镜最多生成条数=3,
+        style=nodes.STYLE_NAMES[2],
+        min_chars_per_shot=16,
+        paragraphs_per_scene=2,
+        max_shots=3,
     )
     rows = json.loads(table_json)
     assert count == 3 and len(prompts) == 3 and len(rows) == 3
     assert total == float(sum(row["dur"] for row in rows))
 
     empty_prompts, empty_table, empty_count, empty_total = node.run(
-        "", "都市逆袭·真人短剧", 32, 3, 400
+        "", nodes.STYLE_NAMES[0], 32, 3, 400
     )
     assert empty_prompts == [""]
     assert json.loads(empty_table) == []
@@ -114,3 +128,41 @@ def test_csv_node_invalid_json_writes_header_only(tmp_path, monkeypatch):
     saved = nodes.StoryboardToCSV().run("not-json", "坏数据")[0]
     rows = list(csv.reader(open(saved, encoding="utf-8-sig", newline="")))
     assert len(rows) == 1 and len(rows[0]) == 9
+
+
+def test_csv_node_keeps_prefix_inside_output_folder(tmp_path, monkeypatch):
+    class FakeFolderPaths:
+        @staticmethod
+        def get_output_directory():
+            return str(tmp_path)
+
+    monkeypatch.setattr(nodes, "folder_paths", FakeFolderPaths)
+    monkeypatch.setattr(nodes.time, "strftime", lambda fmt: "20260101-000000")
+    node = nodes.StoryboardToCSV()
+    root = os.path.realpath(str(tmp_path))
+    bad_prefixes = [
+        "../../escape",
+        "..\\..\\escape",
+        "/etc/escape",
+        "C:\\Windows\\escape",
+        "\\\\server\\share\\escape",
+        "..",
+        "  .  ",
+        "CON",
+    ]
+    for i, prefix in enumerate(bad_prefixes):
+        saved = node.run(json.dumps([{"scene": "s%d" % i}]), prefix)[0]
+        assert os.path.dirname(saved) == root, prefix
+        assert os.path.exists(saved), prefix
+        assert os.path.basename(saved).endswith(".csv"), prefix
+    assert not (tmp_path.parent / "escape-20260101-000000.csv").exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "escape-20260101-000000-1.csv",
+        "escape-20260101-000000-2.csv",
+        "escape-20260101-000000-3.csv",
+        "escape-20260101-000000-4.csv",
+        "escape-20260101-000000.csv",
+        "storyboard-20260101-000000-1.csv",
+        "storyboard-20260101-000000-2.csv",
+        "storyboard-20260101-000000.csv",
+    ]

@@ -34,9 +34,9 @@ Restart ComfyUI. Two nodes appear under the `storyboard` category.
 | Input | Type | Notes |
 | --- | --- | --- |
 | `script` | string (multiline) | novel text or screenplay |
-| `style` | 都市逆袭 / 古风仙侠 / 悬疑惊悚 / 国漫漫剧 | sets the prompt prefix and lighting words |
+| `style` | Urban Revenge · Live-Action / Xianxia Fantasy · Live-Action / Suspense Thriller · Live-Action / Anime · Cel-Shaded | sets the prompt prefix and lighting words |
 | `min_chars_per_shot` | int, default 32 | smaller = more, shorter shots |
-| `paragraphs_per_scene` | int, default 4 | only used when the script has no scene headings |
+| `paragraphs_per_scene` | int, default 3 | only used when the script has no scene headings |
 | `max_shots` | int, default 400 | hard cap, keeps long text from hanging |
 
 | Output | Type | Notes |
@@ -48,7 +48,9 @@ Restart ComfyUI. Two nodes appear under the `storyboard` category.
 
 ### StoryboardToCSV — shot list to file
 
-Feed `table_json` in, set a filename prefix, and the CSV lands in `ComfyUI/output/`. UTF-8 with BOM, so Excel opens it without mojibake.
+Feed `table_json` in, set a filename prefix (`filename_prefix`, default `storyboard`), and the CSV lands in `ComfyUI/output/`. UTF-8 with BOM, so Excel opens it without mojibake.
+
+The prefix is used as a plain file stem only: path parts, drive letters and UNC shares are stripped, and the final path is checked to stay inside `ComfyUI/output/` before the file is opened.
 
 ## Wiring
 
